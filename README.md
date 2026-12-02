@@ -1,31 +1,32 @@
-# Wallapp browser edition
+# Wallapp browser edition 0.2.0
 
-Wallapp is a personal ledger for one Windows laptop. It keeps financial records in your browser’s IndexedDB database and calculates everything locally. Browser preview **0.1.0** uses COP and starts in the America/Bogota time zone.
+Wallapp runs on one Windows laptop and stores the ledger in your regular browser profile. Its interface, loan calculations and backups work offline. Source changes and packages are managed in this repository.
 
-## Open the app
+## Start or update
 
-1. Download [Wallapp-Windows.zip](https://github.com/FABRAM27/WALLAPP/raw/refs/heads/main/downloads/Wallapp-Windows.zip) or copy the ZIP by USB.
-2. In File Explorer, right-click the ZIP, choose **Extract All**, and open the extracted folder.
-3. Double-click **Start Wallapp.exe**. The launcher opens the local address in your default browser. To use another browser, open **http://127.0.0.1:48721/** in a regular Edge or Chrome profile while the launcher is running. Always use the same browser and profile for the same ledger. This preview executable is unsigned and Windows may show an unrecognized-publisher message.
-4. Select **Add first account** and enter your account or cash wallet name, opening date, and starting balance. Zero is valid. Use **Add movement** for spending or income. Amounts use Colombian formatting, for example **19.000,50** or **19000**.
-5. Close the tab when finished. To stop the local launcher, right-click **Wallapp local launcher** in the Windows notification area and select **Exit Wallapp launcher**. Reopen the same way next time.
+1. **Existing users:** export a full backup in **Data & Settings**, close all Wallapp tabs, and choose **Exit Wallapp launcher** from its Windows notification-area icon.
+2. Download [Wallapp-Windows.zip](https://github.com/FABRAM27/WALLAPP/raw/refs/heads/main/downloads/Wallapp-Windows.zip). Choose **Extract All** in File Explorer. Keep the extracted **app** directory beside **Start Wallapp.exe**.
+3. Double-click **Start Wallapp.exe**. Use the same regular browser and profile as before at **http://127.0.0.1:48721/**. This unsigned Windows preview uses the built-in .NET Framework. No installer, terminal, account or paid service is required.
+4. For a fresh ledger, choose **Add first account**. Enter COP amounts with Colombian separators, for example **1.000.000,50**. Close and reopen the same way after each session.
 
-The extracted package contains the interface and launcher. It needs no installer, account, terminal, server setup, paid service, or separately downloaded runtime on standard Windows 10/11 with the built-in .NET Framework. Keep the launcher beside the **app** directory. It serves packaged assets on the laptop’s loopback interface. Manage the source through ChatGPT and GitHub.
+## Loans
 
-## Try a first ledger
+Under **Obligations**, select **Add loan** or **Add obligation**. Pick a subcategory, type a concept name and choose the paying account and lender. Use **Calculate from terms** for equal end-of-monthly-period payments. Supply original principal, first installment date, count, EA or EM, and any flat monthly insurance or fee. The preview shows both effective rates, the installment and any difference from the lender's stated amount. Use **Enter lender’s schedule** for explicitly supplied installment amounts. Enter one amount per line, or one amount to repeat. These are monthly schedules in COP.
 
-For a practice run, use a separate regular browser profile. Add a Cash wallet with **COP 200.000**. In **Obligations**, add one **COP 100.000** installment due today. Current Balance is **COP 200.000**, Real Balance is **COP 100.000**, and debt is **COP 100.000**. Record a **COP 40.000** payment against the installment. Current becomes **COP 160.000**, Real stays **COP 100.000**, and debt becomes **COP 60.000**. Open the installment to see its linked movement. If you already entered the expense, choose **Link existing movement**.
+When some installments are already paid, expand their history section. Enter their dates, amounts and sources or link existing movements. Blank dates use **01/01/2000** and carry an unknown-date flag. Blank amounts use the schedule estimate. The default **Already reflected in opening balance** creates a movement without another cash debit. To post a genuine debit, choose its actual account and a date within that account's recorded history.
 
-## Back up and recover
+Open the loan for its payment buttons, statement reconciliation, amortization table and contract history. Minimum pays the earliest installment's unpaid remainder. Other amount supports a partial installment or an extra principal payment with a shorter term or a lower installment. You can apply part of the payment to scheduled installments first. Payoff offers an estimate and an exact lender quote. Estimates prorate modeled monthly interest by elapsed calendar days. Lender-specific daily accrual, variable rates, penalties, and off-cycle allocations can differ. Use the quote to record the actual settlement. Manual lender schedules display the remaining contractual amount and do not infer an interest/principal split.
 
-Choose **Data & Settings → Export full backup**. Save the readable financial file locally. Clearing site data, using a temporary profile, or losing the profile can remove records. Keep a full backup separate from the package. CSV is for reporting. Full JSON backup is for recovery. Keep real backups, screenshots and CSV files off the public repository.
+Home shows outstanding principal for calculated loans and unpaid contractual balances for manual schedules. The forecast uses upcoming cash payments. The completed-activity report includes a financing-cost breakdown for modeled loan payments.
 
-Choose **Data & Settings → Restore backup**, select the file, inspect its totals, and confirm the replacement. An older backup replaces newer entries. The original file and source device retain their copies.
+## Editing, deletion and recovery
 
-If the launcher reports a port conflict, close the conflicting application and retry. If you see an empty ledger unexpectedly, check the browser, profile and local address. Before replacing a package, export a full backup, close the old launcher and keep the old package until the new one opens your records.
+Use **Edit** or **Delete** on the item's detail screen. Loan corrections and effective-dated renegotiations preview their effects and list related movements. Subcategory names are shared and concepts are typed directly. Use **Data & Settings** to maintain the directory.
 
-## Implementation and review
+Deletion previews identify affected movements, accounts and schedules. For a shared payment, review whether the cash movement should be kept or deleted in full. Account deletion offers to reassign scheduled activity to another account. Restore a deleted group from the local **Recovery bin**. Restoration detects conflicting subsequent edits.
 
-The packaged interface uses plain HTML, CSS and JavaScript. Launcher source is in **launcher/StartWallapp.cs**. The **app** directory contains the ledger engine, persistence and interface. Maintainers with Node available can run `node --test tests/ledger.test.mjs`. On Windows the built-in .NET Framework C# compiler can build the launcher as a Windows executable with references to System.Windows.Forms.dll and System.Drawing.dll. Neither step is required to use the ZIP.
+## Backups and older ledgers
 
-The [functional specification](docs/Wallapp_Functional_Specification.md) defines final release acceptance. This is a browser preview. Android migration, a separate Chrome acceptance run, exhaustive keyboard/screen-reader checks and the full release matrix remain open. The preview stores each concept with its subcategory label. Editing that label updates the selected concept. Shared subcategory renaming across concepts remains a catalog enhancement.
+Full JSON backups contain readable financial records, including recovery entries. Keep them outside the app folder and public source repository. CSV is for reporting. Use **Data & Settings → Restore backup** to preview and replace a ledger. Version 0.2 accepts the previous version's backup and writes version 2 backups. Existing loans retain their recorded installment amounts. Their original interest fields never trigger automatic repricing. Loan editing offers explicit conversion to calculated terms. Clearing the browser profile or site data can remove the local ledger.
+
+The [baseline specification](docs/Wallapp_Functional_Specification.md) and [browser 0.2 changes](docs/Browser_0.2.md) describe product behavior. The dependency-free ledger tests run with `node --test tests/*.test.mjs` in a development environment. No development tools are needed to run the ZIP.
