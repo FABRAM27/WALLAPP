@@ -8,6 +8,8 @@ The launcher checks that the local server answers before opening the browser. If
 
 The original 0.3.0 executable was tested under Mono with a virtual desktop and deliberately unavailable browser association. Closing its error dialog exited the process and caused connection refusal. The same test on 0.3.1 closed the fallback address window while the launcher continued serving the Home page and its JavaScript. The 0.3.1 ZIP was built with the Microsoft C# compiler against .NET Framework 4.0 reference assemblies. Its SHA-256 is `ff21ae0092e2723c14114ac7bd28d600eab8ac2336f0cbc73e1f63598fd7afab`. Native Windows launch remains unverified.
 
+On a Linux development machine with Mono, Xvfb, and xwininfo, run `python3 tests/launcher-production.py <extracted-package> --version 0.3.1 --scenario browser-unavailable`. The `browser-opens` scenario checks automatic opening with a simulated browser handler. The production test uses port 48721. Run each scenario after that port is available.
+
 ## Dates and balances
 
 **Upcoming timeframe** is a saved view of outgoing remainders. A Days window includes today as day one. Months and Years include the date at the end of the period, clamped to the last day of its month. Before-today outgoing remainders appear under Overdue. Receipts and own-account transfers have separate lists.
