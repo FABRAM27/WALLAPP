@@ -186,7 +186,7 @@ async function main() {
     console.log(`${path.basename(browser)} prior package controls at ${original.comparisonDate}`, original.controls);
     if (!current) return;
 
-    await usePackage(current, '0.3.0', profile, async () => {
+    await usePackage(current, '0.3.1', profile, async () => {
       upgraded = await exportBackup(upgradedFile);
       assert.equal(upgraded.schemaVersion, 3);
       assert.deepEqual(upgraded.controls, upgradedControls);

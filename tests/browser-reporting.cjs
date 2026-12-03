@@ -6,7 +6,7 @@ const {browser, openBrowser, startPackage} = require('./browser-runtime.cjs');
 
 const packageRoot = path.resolve(process.env.WALLAPP_TEST_PACKAGE || path.join(__dirname, '..'));
 const port = Number(process.env.WALLAPP_TEST_PORT || 48726);
-const version = process.env.WALLAPP_TEST_VERSION || '0.3.0';
+const version = process.env.WALLAPP_TEST_VERSION || '0.3.1';
 const date = '2027-04-03T17:00:00Z';
 
 async function run() {

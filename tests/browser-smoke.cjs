@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),asse
 const {browser,startPackage,openBrowser,verifyServedAssets}=require('./browser-runtime.cjs');
 const root = path.resolve(process.env.WALLAPP_TEST_PACKAGE || path.join(__dirname, '..'));
 const port = Number(process.env.WALLAPP_TEST_PORT || 48722);
-const version = process.env.WALLAPP_TEST_VERSION || '0.3.0';
+const version = process.env.WALLAPP_TEST_VERSION || '0.3.1';
 let server, view, page;
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'wallapp-smoke-'));
 const audit=async()=>page.evaluate(async()=>{const {openStore}=await import('/store.js');const {summary,today}=await import('/model.js');const {data}=await openStore();const f=summary(data,today(data.zone));return {accounts:data.accounts.length,moves:data.moves.length,history:data.moves.filter(m=>m.unknownDate).length,debt:String(f.debt),current:String(f.current),schedules:data.schedules.length,bin:data.bin.length,links:data.links.length};});

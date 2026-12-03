@@ -1,4 +1,4 @@
-# Wallapp browser edition 0.3.0
+# Wallapp browser edition 0.3.1
 
 Wallapp runs on one Windows laptop and stores the ledger in your regular browser profile. Its interface, loan calculations and backups work offline. Source changes and packages are managed in this repository.
 
@@ -8,6 +8,8 @@ Wallapp runs on one Windows laptop and stores the ledger in your regular browser
 2. Download [Wallapp-Windows.zip](https://github.com/FABRAM27/WALLAPP/raw/refs/heads/main/downloads/Wallapp-Windows.zip). Choose **Extract All** in File Explorer. Keep the extracted **app** directory beside **Start Wallapp.exe**.
 3. Double-click **Start Wallapp.exe**. Use the same regular browser and profile as before at **http://127.0.0.1:48721/**. This unsigned Windows preview uses the built-in .NET Framework. No installer, terminal, account or paid service is required.
 4. For a fresh ledger, choose **Add first account**. Enter COP amounts with Colombian separators, for example **1.000.000,50**. Close and reopen the same way after each session.
+
+If Wallapp's browser tab says **127.0.0.1 refused to connect**, extract the current ZIP to a new folder and start the executable inside that folder. If the launcher stays in the Windows notification area, right-click its icon and choose **Show browser address**, then use that address in your regular browser. If the launcher exits with a message, the launcher log is at `%LOCALAPPDATA%\Wallapp\launcher.log`.
 
 ## Home and payment planning
 

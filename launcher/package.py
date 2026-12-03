@@ -7,7 +7,8 @@ import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile
+from time import localtime
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,9 +87,13 @@ def make_package(output, compiler):
         files[exe.name] = exe.read_bytes()
         files["README.md"] = (ROOT / "README.md").read_bytes()
         archive = directory / output.name
+        modified = localtime()[:6]
         with ZipFile(archive, "w", compression=ZIP_DEFLATED) as zip_file:
             for name, content in files.items():
-                zip_file.writestr(name, content)
+                entry = ZipInfo(name, modified)
+                entry.create_system = 0
+                entry.external_attr = 0x20
+                zip_file.writestr(entry, content, compress_type=ZIP_DEFLATED)
         with ZipFile(archive) as zip_file:
             if set(zip_file.namelist()) != set(files) or any(
                 zip_file.read(name) != content for name, content in files.items()

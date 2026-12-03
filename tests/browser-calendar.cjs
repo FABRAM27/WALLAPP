@@ -6,7 +6,7 @@ const {browser, startPackage, openBrowser} = require('./browser-runtime.cjs');
 
 const root = path.resolve(process.env.WALLAPP_TEST_PACKAGE || path.join(__dirname, '..'));
 const port = Number(process.env.WALLAPP_TEST_PORT || 48729);
-const version = process.env.WALLAPP_TEST_VERSION || '0.3.0';
+const version = process.env.WALLAPP_TEST_VERSION || '0.3.1';
 const instant = new Date('2027-01-03T12:00:00Z');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wallapp-calendar-'));
 let server;

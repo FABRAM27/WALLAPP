@@ -49,7 +49,7 @@ async function run(){
   const profile=await fs.mkdtemp(path.join(os.tmpdir(),'wallapp-integrity-'));
   let server,view;
   try {
-    if(!origin)server=await startPackage(process.env.WALLAPP_TEST_PACKAGE,Number(process.env.WALLAPP_TEST_PORT||48732),'0.3.0');
+    if(!origin)server=await startPackage(process.env.WALLAPP_TEST_PACKAGE,Number(process.env.WALLAPP_TEST_PORT||48732),'0.3.1');
     view=await openBrowser(profile,origin||server.origin,instant);
     const {context,page}=view;
 

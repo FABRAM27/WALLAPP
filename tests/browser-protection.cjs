@@ -6,7 +6,7 @@ const {browser, openBrowser, startPackage} = require('./browser-runtime.cjs');
 
 const packageRoot = path.resolve(process.env.WALLAPP_TEST_PACKAGE || path.join(__dirname, '..'));
 const port = Number(process.env.WALLAPP_TEST_PORT || 48725);
-const version = process.env.WALLAPP_TEST_VERSION || '0.3.0';
+const version = process.env.WALLAPP_TEST_VERSION || '0.3.1';
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wallapp-protection-'));
 const date = '2027-01-03';
 let server, view, page;

@@ -6,7 +6,7 @@ const {browser, startPackage, openBrowser} = require('./browser-runtime.cjs');
 
 const root = path.resolve(process.env.WALLAPP_TEST_PACKAGE || path.join(__dirname, '..'));
 const port = Number(process.env.WALLAPP_TEST_PORT || 48739);
-const version = process.env.WALLAPP_TEST_VERSION || '0.3.0';
+const version = process.env.WALLAPP_TEST_VERSION || '0.3.1';
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wallapp-occupations-'));
 const ledgerDay = new Date('2027-01-04T16:00:00Z');
 let server, view, page;

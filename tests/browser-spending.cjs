@@ -128,7 +128,7 @@ async function main() {
   const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'wallapp-spending-'));
   let server;
   try {
-    server = await startPackage(root, port, '0.3.0');
+    server = await startPackage(root, port, '0.3.1');
     for (const scenario of ['funding', 'simulation']) {
       const view = await openBrowser(path.join(workspace, scenario), server.origin, date);
       try {

@@ -1,6 +1,12 @@
-# Wallapp browser 0.3.0
+# Wallapp browser 0.3
 
 The browser edition uses a single COP ledger stored in the local browser profile. The Windows package continues to use `http://127.0.0.1:48721/`. Profile, accounting, recurrence, reports, and backup work offline. Use the existing browser and profile to upgrade. Export a backup, close Wallapp tabs, and exit the old launcher before starting the new one. [Windows instructions](../README.md)
+
+## Launcher update in 0.3.1
+
+The launcher checks that the local server answers before opening the browser. If the Windows browser association fails, the launcher displays the address and continues serving Wallapp. The tray menu can show this address, and an address window is available if the tray itself fails. The launcher logs startup errors under `%LOCALAPPDATA%\Wallapp\launcher.log`.
+
+The original 0.3.0 executable was tested under Mono with a virtual desktop and deliberately unavailable browser association. Closing its error dialog exited the process and caused connection refusal. The same test on 0.3.1 closed the fallback address window while the launcher continued serving the Home page and its JavaScript. The 0.3.1 ZIP was built with the Microsoft C# compiler against .NET Framework 4.0 reference assemblies. Its SHA-256 is `ff21ae0092e2723c14114ac7bd28d600eab8ac2336f0cbc73e1f63598fd7afab`. Native Windows launch remains unverified.
 
 ## Dates and balances
 
@@ -66,7 +72,7 @@ Each status refers to the working-tree browser build. Evidence names refer to th
 ## Development and verification
 
 - Starting revision `a50b553d0d2fbc94c1c4f10ba12008a883764628` on `main`. The result is the local `main` working tree, browser build 0.3.0, and backup version 3.
-- The Windows ZIP passed the archive integrity check. The 16 packaged app assets matched the tested source byte for byte and the launcher served them locally. SHA-256 `de78558dba832b405702921259d7599cfed5fea091b8022b61fd099c2982318f`. [Windows ZIP](../downloads/Wallapp-Windows.zip)
+- The 0.3.0 Windows ZIP passed the archive integrity check. The 16 packaged app assets matched the tested source byte for byte and the launcher served them locally. SHA-256 `de78558dba832b405702921259d7599cfed5fea091b8022b61fd099c2982318f`. [0.3.0 Windows ZIP](https://github.com/FABRAM27/WALLAPP/blob/f28171b25cde797a086aa3fe6626b6e41f27e80d/downloads/Wallapp-Windows.zip)
 - The existing 0.2.0 suite passed all 21 tests on this baseline. The 0.2.0 extracted ZIP also passed the Chromium browser smoke using the provided launcher under Mono on Linux.
 - The combined `node --test tests/*.test.mjs` suite passed all 51 tests with Node 24 on Linux.
 - Eight packaged Chromium journeys passed covering the legacy smoke, profile upgrade, calendar, data integrity, occupations, protection, spending and reports.
