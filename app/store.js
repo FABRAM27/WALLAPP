@@ -1,5 +1,5 @@
-import {upgradeLedger} from './management.js';
-import {blank,validate,uid,check,summary,today} from './model.js';
+import {currentSchema,upgradeCurrent} from './schema.js';
+import {blank,validate,uid,check,summary,legacySummary,today,dateOK} from './model.js';
 let db;
 export async function openStore(){
   db=await new Promise((resolve,reject)=>{
@@ -16,19 +16,31 @@ export function transaction(expected,edit,op){
     const tx=db.transaction('ledger','readwrite'),table=tx.objectStore('ledger');
     let result,reason;
     tx.oncomplete=()=>resolve(result);
-    tx.onabort=()=>reject(reason??tx.error??Error('Save interrupted. Your previous records are intact.'));
+    tx.onabort=()=>{
+      const error=reason??tx.error;
+      reject(error?.name==='QuotaExceededError'
+        ? Error('This browser profile is out of storage. Free space and retry. Your previous records are intact.')
+        : error??Error('Save interrupted. Your previous records are intact.'));
+    };
     const r=table.get('active');
     r.onsuccess=()=>{
       try{
-        result=r.result??{rev:uid(),data:blank(),lastOp:null,backup:null};
-        if(result.data.schema===1){upgradeLedger(result.data);validate(result.data);result.rev=uid();table.put(result,'active');}
+        result=r.result??{rev:uid(),data:blank(),lastOp:null,operations:[],backup:null};
+        if(result.data.schema!==currentSchema){
+          upgradeCurrent(result.data);
+          validate(result.data);
+          result.rev=uid();
+          table.put(result,'active');
+        }
         if(edit){
-          if(op&&op===result.lastOp)return;
+          if(op&&(op===result.lastOp||result.operations?.includes(op)))return;
           check(result.rev===expected,'The ledger changed in another window. Close this draft and review the current record before saving.');
           edit(result);
           validate(result.data);result.rev=uid();
           if(result.backup?.justSaved){delete result.backup.justSaved;result.backup.hashRev=result.rev;}
-          result.lastOp=op;table.put(result,'active');
+          result.lastOp=op;
+          if(op)result.operations=[...(result.operations??[]).slice(-255),op];
+          table.put(result,'active');
         }else if(!r.result)table.put(result,'active');
       }catch(e){reason=e;tx.abort();}
     };
@@ -41,8 +53,25 @@ export function canonical(v){
 }
 async function digest(v){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(v)))),b=>b.toString(16).padStart(2,'0')).join('');}
 const tables=['accounts','parties','tags','moves','schedules','overrides','links'];
-const counts=s=>Object.fromEntries((s.schema===2?[...tables,'subcategories','bin']:tables).map(k=>[k,s[k].length]));
-function controls(s,date){const f=summary(s,date);return {current:String(f.current),real:String(f.real),debt:String(f.debt),undefined:String(f.accounts['?'])};}
+const collections={
+  occupations:['jobs','activities','payouts','bonuses','goals'],
+  protection:['budgets','earmarks'],
+  reporting:['splits','refunds','reviews'],
+};
+function counts(s){
+  const recordCounts=Object.fromEntries((s.schema>=2?[...tables,'subcategories','bin']:tables).map(k=>[k,s[k].length]));
+  if(s.schema>=3){
+    for(const [namespace,keys] of Object.entries(collections))for(const key of keys)recordCounts[namespace+'.'+key]=s[namespace][key].length;
+    recordCounts.verifications=s.accounts.reduce((n,account)=>n+(account.verifications?.length??0),0);
+  }
+  return recordCounts;
+}
+function controls(s,date){
+  const f=(s.schema<currentSchema?legacySummary:summary)(s,date);
+  const result={current:String(f.current),real:String(f.real),debt:String(f.debt),undefined:String(f.accounts['?'])};
+  if(s.schema===currentSchema)Object.assign(result,{upcoming:String(f.upcomingTotal),overdue:String(f.overdue),cashAfterCommitments:String(f.cashAfterCommitments)});
+  return result;
+}
 export async function backup(s){
   const comparisonDate=today(s.zone);
   const payload={format:'Wallapp',schemaVersion:s.schema,exportedAt:new Date().toISOString(),comparisonDate,counts:counts(s),controls:controls(s,comparisonDate),ledger:s};
@@ -50,11 +79,13 @@ export async function backup(s){
 }
 export async function parseBackup(file){
   const raw=JSON.parse(await file.text()),p=raw?.payload;
-  check(p?.format==='Wallapp'&&[1,2].includes(p.schemaVersion)&&p.schemaVersion===p.ledger?.schema,'Unsupported Wallapp backup.');
+  check(p?.format==='Wallapp'&&[1,2,currentSchema].includes(p.schemaVersion)&&p.schemaVersion===p.ledger?.schema&&dateOK(p.comparisonDate),'Unsupported Wallapp backup.');
   check(raw.integrity?.algorithm==='SHA-256'&&raw.integrity.digest===await digest(p),'The backup integrity check failed.');
   validate(p.ledger);
   check(canonical(counts(p.ledger))===canonical(p.counts)&&canonical(controls(p.ledger,p.comparisonDate))===canonical(p.controls),'Record counts or control totals do not match.');
-  upgradeLedger(p.ledger);return p;
+  upgradeCurrent(p.ledger);
+  validate(p.ledger);
+  return {...p, migratedControls:controls(p.ledger,p.comparisonDate)};
 }
 export function csv(s,rows,label,tag){
   const literal=v=>/^[\s]*[=+\-@\t\r]/.test(v)?"'"+v:v;

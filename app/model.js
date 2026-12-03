@@ -1,5 +1,8 @@
+import {dateOK, plus, month, elapsedDays, readWindow, windowEnd, defaultWindow, defaultForecast, dayConventions, recurringDate, firstRecurringIndex} from './calendar.js';
+import {occupationCalendarRows} from './occupations.js';
+export {dateOK, plus, month} from './calendar.js';
 import {loanBook,validateContract} from './loans.js';
-import {upgradeLedger} from './management.js';
+import {currentSchema, upgradeCurrent, validateCurrent} from './schema.js';
 /* Money is stored as decimal strings of centavos. Derived arithmetic uses BigInt. */
 export const majors = ['General','Recurring Payments','Obligations','Planned'];
 export const uid = () => crypto.randomUUID();
@@ -8,19 +11,6 @@ export function today(zone='America/Bogota', instant=new Date()) {
   const p = new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(instant);
   const part=k=>p.find(x=>x.type===k).value;
   return [part('year'),part('month'),part('day')].join('-');
-}
-export function dateOK(s) {
-  if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d=new Date(s+'T12:00:00Z');
-  return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;
-}
-export function plus(s,days) {
-  const d=new Date(s+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10);
-}
-export function month(s,n) {
-  const d=new Date(s+'T12:00:00Z'), anchor=d.getUTCDate();
-  d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth()+n+1,0); d.setUTCDate(Math.min(d.getUTCDate(),anchor));
-  return d.toISOString().slice(0,10);
 }
 export function amount(raw,signed=false) {
   let s=String(raw).trim();
@@ -43,44 +33,149 @@ export function blank() {
     ['Obligations','Debt','Loan|Installment purchase'],['Planned','Expected','Planned expense|Expected income|Own-account transfer']
   ];
   for(const [major,sub,names] of seeds) for(const name of names.split('|')) s.tags.push({id:uid(),major,sub,name,color:'#1d4ed8',archived:false});
-  return upgradeLedger(s);
+  return upgradeCurrent(s);
 }
 export const label=(s,id)=>s.accounts.find(x=>x.id===id)?.name??s.parties.find(x=>x.id===id)?.name??(id==='?'?'Undefined':'Unspecified');
 export const tag=(s,id)=>s.tags.find(x=>x.id===id);
 export const occKey=(id,n)=>id+'/'+n;
-export function scheduleSlot(s,id,n) {
-  const p=s.schedules.find(x=>x.id===id);
-  if(p?.contracts)return loanBook(s,p).rows.find(row=>row.n===n)??null;
-  if(!p||!Number.isSafeInteger(n)||n<0||n>=p.count&&p.kind!=='bill'||(p.kind==='debt'&&n<p.before)) return null;
-  const segment=p.terms.filter(t=>t.start<=n).at(-1);
-  if(!segment||segment.stop!=null&&n>=segment.stop) return null;
-  const key=occKey(id,n), custom=s.overrides.find(x=>x.key===key);
-  const row={...p,...segment,key,n,date:month(segment.date,n-segment.start),amount:p.kind==='debt'&&n===p.count-1?p.final:segment.amount,...custom};
-  const allocations=s.links.filter(a=>a.key===key), paid=allocations.reduce((v,a)=>v+BigInt(a.amount),0n);
-  const settlement=allocations.find(a=>a.full);
-  const effective=settlement?BigInt(settlement.settledAmount??paid):BigInt(row.amount);
-  const remaining=row.canceled?0n:effective-paid;
-  return {...row,paid,remaining};
+function occurrenceIndex(s, asOf) {
+  const series = new Map();
+  const actualDate = asOf ? new Map(s.moves.map(move => [move.id, move.date])) : null;
+  const dataFor = key => {
+    const [id, position] = key.split('/');
+    const n = Number(position);
+    if (occKey(id, n) !== key || !Number.isSafeInteger(n) || n < 0) return null;
+    if (!series.has(id)) series.set(id, new Map());
+    const entries = series.get(id);
+    if (!entries.has(n)) entries.set(n, {links: []});
+    return entries.get(n);
+  };
+  for (const custom of s.overrides) {
+    const data = dataFor(custom.key);
+    if (data) data.custom = custom;
+  }
+  for (const link of s.links) {
+    if (actualDate && actualDate.get(link.move) > asOf) continue;
+    dataFor(link.key)?.links.push(link);
+  }
+  return series;
 }
-function distance(a,b){return (Number(b.slice(0,4))-Number(a.slice(0,4)))*12+Number(b.slice(5,7))-Number(a.slice(5,7));}
-export function occurrences(s,day) {
-  const rows=[];
-  for(const p of s.schedules) {
-    if(p.contracts){rows.push(...loanBook(s,p,day).rows);continue;}
-    if(p.kind!=='bill') { for(let n=p.before??0;n<p.count;n++){const o=scheduleSlot(s,p.id,n);if(o) rows.push(o);} continue; }
-    // For each segment include all due slots, overrides and allocations, then at least three further unpaid slots.
-    const touched=[...s.overrides,...s.links].filter(x=>x.key.startsWith(p.id+'/')).map(x=>Number(x.key.split('/')[1]));
-    for(const [i,t] of p.terms.entries()){
-      const stop=Math.min(t.stop??Infinity,p.terms[i+1]?.start??Infinity);
-      const horizon=t.start+Math.max(0,distance(t.date,plus(day,29)))+1;
-      const last=touched.reduce((v,n)=>Math.max(v,n),horizon);
-      for(let n=t.start,upcoming=0;n<stop&&(n<=last||upcoming<3);n++){
-        const o=scheduleSlot(s,p.id,n); if(!o)continue;
-        rows.push(o); if(n>=horizon&&o.date>=day&&o.remaining>0n)upcoming++;
+
+function scheduledRow(p, n, info, term = p.terms.findLast(t => t.start <= n)) {
+  if (!term || !Number.isSafeInteger(n) || n < 0 || (p.kind !== 'bill' && n >= p.count) ||
+      (p.kind === 'debt' && n < p.before)) return null;
+  const date = p.kind === 'bill' ? recurringDate(term, n) : month(term.date, n - term.start);
+  const key = occKey(p.id, n);
+  const row = {...p, ...term, key, n, date,
+    amount:p.kind === 'debt' && n === p.count - 1 ? p.final : term.amount, ...info?.custom};
+  if (!row.date) return null;
+  if (date && p.kind === 'bill' && term.interval?.unit === 'Days' && term.convention === 'period-end') {
+    row.periodStart = plus(date, 1 - term.interval.value);
+    row.periodEnd = date;
+  }
+  const allocations = info?.links ?? [];
+  const paid = allocations.reduce((v, a) => v + BigInt(a.amount), 0n);
+  const settlement = allocations.find(a => a.full);
+  const effective = settlement ? BigInt(settlement.settledAmount ?? paid) : BigInt(row.amount);
+  const pastStop = term.pauseByDate ? row.date >= term.pause : term.stop != null && n >= term.stop;
+  const stopped = pastStop || (term.endCount != null && n >= term.endCount) || (term.endDate && row.date > term.endDate);
+  if (stopped && (p.kind !== 'bill' || !info)) return null;
+  const inactive = Boolean(stopped && !paid);
+  return {...row, paid, remaining:row.canceled || inactive ? 0n : effective - paid, ...(inactive ? {inactive} : {})};
+}
+
+export function scheduleSlot(s, id, n) {
+  const p = s.schedules.find(x => x.id === id);
+  if (p?.contracts) return loanBook(s, p).rows.find(row => row.n === n) ?? null;
+  if (!p) return null;
+  const key = occKey(id, n);
+  const custom = s.overrides.find(row => row.key === key);
+  const links = s.links.filter(link => link.key === key);
+  return scheduledRow(p, n, custom || links.length ? {custom, links} : undefined);
+}
+
+function billRows(p, entries, start, end, lookahead) {
+  const rows = new Map();
+  for (const [i, term] of p.terms.entries()) {
+    const startIndex = start ? firstRecurringIndex(term, start) : term.start;
+    const stop = Math.min(term.stop ?? Infinity, term.endCount ?? Infinity, p.terms[i + 1]?.start ?? Infinity);
+    let later = 0;
+    for (let n = startIndex; n < stop; n++) {
+      const date = recurringDate(term, n);
+      if (!date || (term.endDate && date > term.endDate) || (term.pauseByDate && date >= term.pause) ||
+          (date > end && later >= lookahead)) break;
+      const row = scheduledRow(p, n, entries?.get(n), term);
+      if (row && (!start || row.date >= start) && (row.date <= end || later < lookahead)) {
+        rows.set(n, row);
+        if (date > end && row.date > end && row.remaining > 0n) later++;
       }
     }
   }
-  return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.key.localeCompare(b.key));
+  // Overrides may move a slot into the requested range from either direction.
+  for (const [n, info] of entries ?? []) {
+    const row = scheduledRow(p, n, info);
+    if (row && (!start || start <= row.date) && (lookahead || row.date <= end)) rows.set(n, row);
+  }
+  return [...rows.values()];
+}
+
+const compareOccurrences = (a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key);
+
+export function recurringSlots(s, id, start, end) {
+  const p = s.schedules.find(x => x.id === id && x.kind === 'bill');
+  check(dateOK(start) && dateOK(end) && start <= end, 'Choose valid recurring payment dates.');
+  return p ? billRows(p, occurrenceIndex(s).get(id), start, end, 0).sort(compareOccurrences) : [];
+}
+
+export function occurrences(s, day, end = plus(day, 29)) {
+  const rows = [], index = occurrenceIndex(s, day);
+  for (const p of s.schedules) {
+    if (p.contracts) rows.push(...loanBook(s, p, day).rows);
+    else if (p.kind === 'bill') rows.push(...billRows(p, index.get(p.id), null, end, 3));
+    else {
+      for (let n = p.before ?? 0; n < p.count; n++) {
+        const row = scheduledRow(p, n, index.get(p.id)?.get(n));
+        if (row) rows.push(row);
+      }
+    }
+  }
+  if (s.schema === currentSchema) rows.push(...occupationCalendarRows(s, null, end));
+  return rows.sort(compareOccurrences);
+}
+
+// The original monthly query is part of the signed control totals in v1/v2 files.
+function legacyOccurrences(s, day) {
+  const rows = [], index = occurrenceIndex(s);
+  for (const p of s.schedules) {
+    if (p.contracts) {
+      rows.push(...loanBook(s, p, day).rows);
+      continue;
+    }
+    const entries = index.get(p.id);
+    if (p.kind !== 'bill') {
+      for (let n = p.before ?? 0; n < p.count; n++) {
+        const row = scheduledRow(p, n, entries?.get(n));
+        if (row) rows.push(row);
+      }
+      continue;
+    }
+    for (const [i, term] of p.terms.entries()) {
+      const stop = Math.min(term.stop ?? Infinity, p.terms[i + 1]?.start ?? Infinity);
+      const end = plus(day, 29);
+      const months = (Number(end.slice(0, 4)) - Number(term.date.slice(0, 4))) * 12 +
+        Number(end.slice(5, 7)) - Number(term.date.slice(5, 7));
+      const horizon = term.start + Math.max(0, months) + 1;
+      let last = horizon;
+      for (const n of entries?.keys() ?? []) last = Math.max(last, n);
+      for (let n = term.start, upcoming = 0; n < stop && (n <= last || upcoming < 3); n++) {
+        const row = scheduledRow(p, n, entries?.get(n), term);
+        if (!row) break;
+        rows.push(row);
+        if (n >= horizon && row.date >= day && row.remaining > 0n) upcoming++;
+      }
+    }
+  }
+  return rows.sort(compareOccurrences);
 }
 export function effect(row,id) {
   if(row.cashEffect==='opening')return 0n;
@@ -91,31 +186,121 @@ export function balance(s,id,day) {
   const opening=a&&a.date<=day?BigInt(a.opening):0n;
   return s.moves.filter(x=>!x.void&&x.date<=day).reduce((v,m)=>v+effect(m,id),opening);
 }
-export function summary(s,day=today(s.zone)){
-  const accounts=Object.fromEntries([...s.accounts.map(x=>x.id),'?'].map(id=>[id,balance(s,id,day)]));
-  const total=a=>Object.values(a).reduce((v,n)=>v+n,0n);
-  const current=total(accounts),rows=occurrences(s,day),end=plus(day,29);
-  const pending=rows.filter(o=>o.remaining>0n);
-  const computed=s.schedules.filter(p=>p.contracts), computedIds=new Set(computed.map(p=>p.id));
-  const debt=pending.filter(o=>o.kind==='debt'&&!computedIds.has(o.id)).reduce((v,o)=>v+o.remaining,0n)+computed.reduce((v,p)=>v+loanBook(s,p,day).outstanding,0n);
-  const sum=list=>list.reduce((v,o)=>v+o.remaining,0n);
-  const due=pending.filter(x=>x.type==='Out'&&x.date<day).sort((a,b)=>b.date.localeCompare(a.date)||a.key.localeCompare(b.key));
-  const upcoming=pending.filter(x=>x.type==='Out'&&x.date>=day);
-  const points=[], running={...accounts};
-  for(let i=0;i<30;i++){
-    const d=plus(day,i),items=pending.filter(o=>o.date===d||(i===0&&o.type==='Out'&&o.date<day));
-    for(const o of items){if(o.type!=='In')running[o.from]-=o.remaining;if(o.type!=='Out')running[o.to]+=o.remaining;}
-    points.push({date:d,value:total(running),accounts:{...running},items});
-  }
-  const recurring=s.schedules.filter(x=>x.kind==='bill').reduce((v,p)=>{
-    const active=p.terms.filter(t=>(t.effective??t.date)<=day).at(-1);
-    return v+(active&&(!active.pause||day<active.pause)?BigInt(active.amount):0n);
-  },0n);
-  return {day,end,accounts,current,rows,debt,due,upcoming,recurring,points,real:points.at(-1).value,
-    low:points.reduce((a,b)=>a.value<=b.value?a:b),short:points.find(p=>p.value<0n),overdue:sum(due),
-    expected:sum(pending.filter(o=>o.type==='In'&&o.date>=day&&o.date<=end)),expenses:sum(upcoming.filter(o=>o.date<=end))};
+export function legacySummary(s, day) {
+  const end = plus(day, 29);
+  const accounts = Object.fromEntries([...s.accounts.map(x => x.id), '?'].map(id => [id, balance(s, id, day)]));
+  const pending = legacyOccurrences(s, day).filter(row => row.remaining > 0n);
+  const loans = s.schedules.filter(p => p.contracts), loanIds = new Set(loans.map(p => p.id));
+  const debt = sumRemainders(pending.filter(row => row.kind === 'debt' && !loanIds.has(row.id))) +
+    loans.reduce((total, loan) => total + loanBook(s, loan, day).outstanding, 0n);
+  const included = pending.filter(row => row.date <= end && (row.date >= day || row.type === 'Out'));
+  return {accounts, current:sumAccounts(accounts), debt, real:projection(accounts, included, day, end).at(-1).value};
 }
-export function status(o,day){if(o.canceled)return 'Canceled';if(o.remaining===0n)return o.type==='In'?'Received':o.type==='Self'?'Transferred':'Paid';return (o.paid?'Partial · ':'')+(o.date<day?'Overdue':o.date===day?'Due today':'Upcoming');}
+
+const sumRemainders = rows => rows.reduce((total, row) => total + row.remaining, 0n);
+const sumAccounts = accounts => Object.values(accounts).reduce((total, value) => total + value, 0n);
+const within = (row, start, end) => row.date >= start && row.date <= end;
+
+function projection(accounts, rows, day, end) {
+  const groups = new Map();
+  for (const row of rows) {
+    const date = row.date < day ? day : row.date;
+    if (!groups.has(date)) groups.set(date, []);
+    groups.get(date).push(row);
+  }
+  const length = elapsedDays(day, end) + 1;
+  const dates = length <= 366
+    ? Array.from({length}, (_, index) => plus(day, index))
+    : [...new Set([day, ...groups.keys(), end])].sort();
+  const running = {...accounts};
+  return dates.map(date => {
+    const items = groups.get(date) ?? [];
+    for (const row of items) {
+      if (row.type !== 'In') running[row.from] -= row.remaining;
+      if (row.type !== 'Out') running[row.to] += row.remaining;
+    }
+    return {date, value:sumAccounts(running), accounts:{...running}, items};
+  });
+}
+
+function shortagePeriods(points) {
+  const shortages = [];
+  let period = null;
+  for (const point of points) {
+    if (!period && point.value < 0n) {
+      period = {start:point.date, low:point, recovery:null, items:[]};
+      shortages.push(period);
+    }
+    if (!period) continue;
+    for (const item of point.items) period.items.push(item);
+    if (point.value < period.low.value) period.low = point;
+    if (point.value >= 0n) {
+      period.recovery = point.date;
+      period = null;
+    }
+  }
+  return shortages;
+}
+
+export function summary(s, day = today(s.zone)) {
+  const upcomingSettings = s.preferences?.upcoming ?? defaultWindow;
+  const forecastSettings = s.preferences?.forecast ?? defaultForecast;
+  const upcomingEnd = windowEnd(day, upcomingSettings);
+  const end = windowEnd(day, forecastSettings);
+  const commitmentEnd = windowEnd(day, defaultWindow);
+  const operationalEnd = end > commitmentEnd ? end : commitmentEnd;
+  const monthStart = day.slice(0, 7) + '-01';
+  const monthEnd = plus(month(monthStart, 1), -1);
+  const lastDate = [upcomingEnd, operationalEnd, monthEnd].sort().at(-1);
+  const accounts = Object.fromEntries([...s.accounts.map(x => x.id), '?'].map(id => [id, balance(s, id, day)]));
+  const current = sumAccounts(accounts);
+  const rows = occurrences(s, day, lastDate);
+  const pending = rows.filter(o => o.remaining > 0n);
+  const due = pending.filter(row => row.type === 'Out' && row.date < day)
+    .sort((a, b) => b.date.localeCompare(a.date) || a.key.localeCompare(b.key));
+  const upcoming = pending.filter(row => row.type === 'Out' && row.date >= day);
+  const upcomingRows = upcoming.filter(row => row.date <= upcomingEnd);
+  const commitments = [...due, ...upcoming.filter(row => row.date <= commitmentEnd)];
+  const possibleExpenses = upcoming.filter(row => row.date <= end);
+  const possibleIncome = pending.filter(row => row.type === 'In' && within(row, day, end));
+  const forecastExpenses = forecastSettings.charges ? possibleExpenses : [];
+  const forecastIncome = forecastSettings.income ? possibleIncome : [];
+  const transfers = pending.filter(row => row.type === 'Self' && within(row, day, end));
+  const points = projection(accounts, [...due, ...forecastExpenses, ...forecastIncome, ...transfers], day, end);
+  const operationalPoints = operationalEnd === end && forecastSettings.income && forecastSettings.charges
+    ? points
+    : projection(accounts, [...due, ...pending.filter(row => within(row, day, operationalEnd))], day, operationalEnd);
+  const computed = s.schedules.filter(p => p.contracts);
+  const computedIds = new Set(computed.map(p => p.id));
+  let contractualDebt = sumRemainders(pending.filter(row => row.kind === 'debt' && !computedIds.has(row.id)));
+  let modeledDebt = 0n;
+  for (const p of computed) {
+    const outstanding = loanBook(s, p, day).outstanding;
+    if (p.contracts[0].mode === 'manual') contractualDebt += outstanding;
+    else modeledDebt += outstanding;
+  }
+  const monthRows = rows.filter(row => row.kind === 'bill' && within(row, monthStart, monthEnd) &&
+    (!row.inactive && !row.canceled || row.paid > 0n));
+  const monthlyRecurring = {start:monthStart, end:monthEnd, rows:monthRows,
+    settled:monthRows.reduce((total, row) => total + row.paid, 0n), unpaid:sumRemainders(monthRows)};
+  monthlyRecurring.total = monthlyRecurring.settled + monthlyRecurring.unpaid;
+  const recurring = s.schedules.filter(p => p.kind === 'bill').reduce((total, p) => {
+    const active = p.terms.findLast(t => (t.effective ?? t.date) <= day);
+    return total + (active && (!active.pause || day < active.pause) ? BigInt(active.amount) : 0n);
+  }, 0n);
+  const shortages = shortagePeriods(points);
+  return {day, end, accounts, current, rows, due, upcoming, upcomingRows, upcomingEnd, upcomingSettings,
+    upcomingTotal:sumRemainders(upcomingRows), overdue:sumRemainders(due),
+    commitments, commitmentEnd, cashAfterCommitments:current - sumRemainders(commitments),
+    forecastSettings, forecastIncome, forecastExpenses, expected:sumRemainders(forecastIncome),
+    expenses:sumRemainders(forecastExpenses), excludedIncome:forecastSettings.income ? 0n : sumRemainders(possibleIncome),
+    excludedExpenses:forecastSettings.charges ? 0n : sumRemainders(possibleExpenses),
+    lateIncome:pending.filter(row => row.type === 'In' && row.date < day),
+    real:points.at(-1).value, low:points.reduce((a, b) => a.value <= b.value ? a : b), short:points.find(point => point.value < 0n),
+    points, operationalPoints, shortages, debt:modeledDebt + contractualDebt, modeledDebt, contractualDebt,
+    recurring, monthlyRecurring};
+}
+export function status(o,day){if(o.canceled)return 'Canceled';if(o.inactive)return 'Outside active schedule';if(o.remaining===0n)return o.type==='In'?'Received':o.type==='Self'?'Transferred':'Paid';return (o.paid?'Partial · ':'')+(o.date<day?'Overdue':o.date===day?'Due today':'Upcoming');}
 export function slotByKey(s,key){const [id,k]=String(key).split('/');return scheduleSlot(s,id,Number(k));}
 export function override(s,key,changes){let o=s.overrides.find(x=>x.key===key);if(!o){o={key};s.overrides.push(o);}Object.assign(o,changes);}
 export function allocate(s,m,o,applied,full=false){
@@ -128,7 +313,7 @@ export function allocate(s,m,o,applied,full=false){
   s.links.push({id:uid(),move:m.id,key:o.key,amount:String(a),full:full&&o.kind!=='debt',...(full&&o.kind!=='debt'?{settledAmount:String(o.paid+a)}:{})});
 }
 export function validate(s) {
-  check([1,2].includes(s?.schema)&&s.currency==='COP'&&s.scale===2,'Unsupported ledger format or currency.');
+  check([1,2,currentSchema].includes(s?.schema)&&s.currency==='COP'&&s.scale===2,'Unsupported ledger format or currency.');
   today(s.zone);const ids=new Set();
   const ident=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(x);
   const integer=v=>typeof v==='string'&&/^-?(0|[1-9]\d*)$/.test(v);
@@ -164,6 +349,21 @@ export function validate(s) {
       check(Number.isSafeInteger(t.start)&&t.start>=0&&t.start>prior&&dateOK(t.date)&&positive(t.amount),'Invalid schedule terms.');
       check(t.stop==null||Number.isSafeInteger(t.stop)&&t.stop>=t.start,'Invalid pause boundary.');
       check((!t.pause||dateOK(t.pause))&&(!t.effective||dateOK(t.effective)),'Invalid effective date.');
+      if (p.kind === 'bill') {
+        if (t.interval) {
+          const cadence = readWindow(t.interval.value, t.interval.unit);
+          check(t.interval.value === cadence.value, 'Store a whole payment interval.');
+        }
+        check(t.convention == null || dayConventions.includes(t.convention),'Invalid payment day convention.');
+        check(t.endDate == null || dateOK(t.endDate), 'Choose a valid last payment date.');
+        check(t.endCount == null || Number.isSafeInteger(t.endCount) && t.endCount > 0, 'Choose a positive number of charges.');
+        check(t.pauseByDate == null || typeof t.pauseByDate === 'boolean' && (!t.pauseByDate || dateOK(t.pause)),
+          'Choose a valid recurring payment pause date.');
+        check(t.anchorDate == null && t.anchorIndex == null ||
+          dateOK(t.anchorDate) && Number.isSafeInteger(t.anchorIndex) && t.anchorIndex >= 0 && t.anchorIndex <= t.start,
+        'Invalid payment series anchor.');
+        check(recurringDate(t, t.start) === t.date, 'The first due date must match its payment series anchor.');
+      }
       endpoints({...p,...t});check(p.kind==='plan'||p.type==='Out','Bills and debts must be outgoing.');
       prior=t.start;
     }
@@ -198,11 +398,12 @@ export function validate(s) {
     check(paid.get(m.id)<=BigInt(m.amount),'Allocations exceed the movement amount.');
     check(o.kind!=='debt'&&s.links.some(x=>x.key===l.key&&x.full)||o.paid<=BigInt(o.amount),'Allocations exceed the occurrence amount.');
   }
-  if(s.schema===2){
+  if(s.schema>=2){
     check(Array.isArray(s.bin)&&Array.isArray(s.subcategories),'Missing catalog or recovery bin.');
     const catalog=new Map(s.subcategories.map(x=>[x.id,x]));check(catalog.size===s.subcategories.length,'Duplicate subcategory identity.');
     for(const sub of s.subcategories)check(ident(sub.id)&&majors.includes(sub.major)&&name(sub.name),'Invalid subcategory.');
     for(const t of s.tags){const sub=catalog.get(t.subId);check(sub&&sub.name===t.sub&&sub.major===t.major,'Broken subcategory reference.');}
   }
+  if(s.schema===currentSchema)validateCurrent(s);
   return s;
 }

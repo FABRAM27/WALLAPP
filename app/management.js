@@ -1,13 +1,19 @@
 import {check,uid} from './model.js';
-const tables=['accounts','parties','subcategories','tags','schedules','overrides','moves','links'];
-const key=(table,row)=>table==='overrides'?row.key:row.id;
+import {repairOccupationReferences} from './occupations.js';
+import {reconcileProtectionReferences} from './protection.js';
+import {pruneReporting} from './reporting.js';
+const tables=['accounts','parties','subcategories','tags','schedules','overrides','moves','links',
+  'occupations.jobs','occupations.activities','occupations.payouts','occupations.bonuses','occupations.goals',
+  'protection.budgets','protection.earmarks','reporting.splits','reporting.refunds','reporting.reviews'];
+const records=(ledger,table)=>table.split('.').reduce((object,field)=>object?.[field],ledger);
+const key=(table,row)=>table==='overrides'?row.key:table==='reporting.splits'?row.move:row.id;
 export function upgradeLedger(s){
   if(s.schema===2)return s;
   check(s.schema===1,'Unrecognized ledger version.');
   s.subcategories=[];s.bin=[];
   for(const tag of s.tags){
     let sub=s.subcategories.find(x=>x.major===tag.major&&x.name===tag.sub);
-    if(!sub){sub={id:uid(),major:tag.major,name:tag.sub};s.subcategories.push(sub);}
+    if(!sub){sub={id:'legacy-sub-'+(s.subcategories.length+1),major:tag.major,name:tag.sub};s.subcategories.push(sub);}
     tag.subId=sub.id;
   }
   s.schema=2;return s;
@@ -40,7 +46,7 @@ export function related(s,table,id){
 }
 export function deleteItem(s,table,id,options={}){
   check(['schedules','accounts','parties','subcategories','tags','moves'].includes(table)&&s[table].some(x=>x.id===id),'The selected record no longer exists.');
-  const before=Object.fromEntries(tables.map(k=>[k,structuredClone(s[k])]));
+  const before=structuredClone(s);
   const dep=related(s,table,id),moveIds=new Set(table==='moves'?[id]:[]);
   if(table==='accounts'&&options.reassign){
     check(options.reassign!==id&&s.accounts.some(a=>a.id===options.reassign),'Choose another account.');
@@ -65,24 +71,45 @@ export function deleteItem(s,table,id,options={}){
   s.overrides=s.overrides.filter(o=>!dep.schedules.has(o.key.split('/')[0]));
   s.schedules=s.schedules.filter(p=>!dep.schedules.has(p.id));
   s.tags=s.tags.filter(t=>!dep.tags.has(t.id));s[table]=s[table].filter(x=>x.id!==id);
+  repairOccupationReferences(s,{
+    removedAccounts:table==='accounts'?[id]:[],
+    removedParties:table==='parties'?[id]:[],
+    removedSchedules:[...dep.schedules],reassign:options.reassign,
+  });
+  reconcileProtectionReferences(s,before,options);
+  return recordRecovery(s,before,options.name??table);
+}
+export function recordRecovery(s,before,name){
+  pruneReporting(s);
+  for(const job of before.occupations?.jobs??[]){
+    if(!s.occupations.jobs.some(row=>row.id===job.id))pruneReporting(s,job.id);
+  }
   const changes=[];
   for(const k of tables){
-    const current=new Map(s[k].map(x=>[key(k,x),x]));
-    for(const row of before[k]){
-      const after=current.get(key(k,row))??null;
-      if(JSON.stringify(row)!==JSON.stringify(after))changes.push({table:k,id:key(k,row),before:row,after:structuredClone(after)});
+    const previous=new Map((records(before,k)??[]).map(x=>[key(k,x),x]));
+    const current=new Map((records(s,k)??[]).map(x=>[key(k,x),x]));
+    for(const id of new Set([...previous.keys(),...current.keys()])){
+      const prior=previous.get(id)??null,after=current.get(id)??null;
+      if(JSON.stringify(prior)!==JSON.stringify(after))changes.push({table:k,id,before:structuredClone(prior),after:structuredClone(after)});
     }
   }
-  s.bin.push({id:uid(),name:options.name??table,date:new Date().toISOString(),changes});
+  if(changes.length)s.bin.push({id:uid(),name,date:new Date().toISOString(),changes});
   return changes;
 }
 export function recover(s,id){
   const item=s.bin.find(x=>x.id===id);check(item,'Recovery entry missing.');
   for(const ch of item.changes){
-    check(tables.includes(ch.table)&&key(ch.table,ch.before)===ch.id,'Invalid recovery entry.');
-    const list=s[ch.table],i=list.findIndex(x=>key(ch.table,x)===ch.id);
-    check(JSON.stringify(list[i]??null)===JSON.stringify(ch.after),'A dependent record changed. Restore later deletions first or use a backup.');
-    if(i<0)list.push(structuredClone(ch.before));else list[i]=structuredClone(ch.before);
+    check(tables.includes(ch.table)&&(ch.before||ch.after)&&key(ch.table,ch.before??ch.after)===ch.id,'Invalid recovery entry.');
+    const list=records(s,ch.table);
+    check(Array.isArray(list),'A recovery collection is missing.');
+    const current=list.find(x=>key(ch.table,x)===ch.id)??null;
+    check(JSON.stringify(current)===JSON.stringify(ch.after),'A dependent record changed in '+ch.table+' ('+ch.id+'). Review that record or restore a backup.');
+  }
+  for(const ch of item.changes){
+    const list=records(s,ch.table),i=list.findIndex(x=>key(ch.table,x)===ch.id);
+    if(i<0)list.push(structuredClone(ch.before));
+    else if(ch.before)list[i]=structuredClone(ch.before);
+    else list.splice(i,1);
   }
   s.bin=s.bin.filter(x=>x.id!==id);
 }

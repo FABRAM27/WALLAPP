@@ -70,15 +70,16 @@ test('Typed names can repeat; shared subcategory rename and replacement preserve
 });
 test('Versioned backup retains recovery groups and loan terms',async()=>{
  const {s,p}=fixture();pay(s,p,'regular','8884879');deleteItem(s,'schedules',p.id);
- const file=await backup(s);assert.equal(file.payload.schemaVersion,2);const {ledger}=await parseBackup(new Blob([JSON.stringify(file)]));recover(ledger,ledger.bin[0].id);validate(ledger);assert.equal(loanBook(ledger,ledger.schedules[0]).outstanding,92115121n);
+ const file=await backup(s);assert.equal(file.payload.schemaVersion,3);const {ledger}=await parseBackup(new Blob([JSON.stringify(file)]));recover(ledger,ledger.bin[0].id);validate(ledger);assert.equal(loanBook(ledger,ledger.schedules[0]).outstanding,92115121n);
 });
-test('Version 1 restore preserves legacy loan terms and cash, then exports as version 2',async()=>{
+test('Version 1 restore preserves legacy loan terms and cash, then exports as version 3',async()=>{
  const {s,p}=fixture();delete p.contracts;p.terms[0].start=p.before=2;
  s.schema=1;delete s.bin;delete s.subcategories;for(const t of s.tags)delete t.subId;
+ for(const field of ['preferences','occupations','protection','reporting'])delete s[field];
  const oldFile=await backup(s);assert.equal(oldFile.payload.schemaVersion,1);
  const restored=(await parseBackup(new Blob([JSON.stringify(oldFile)]))).ledger;
- validate(restored);assert.equal(restored.schema,2);assert.equal(restored.schedules[0].contracts,undefined);
+ validate(restored);assert.equal(restored.schema,3);assert.equal(restored.schedules[0].contracts,undefined);
  assert.equal(restored.moves.length,0);assert.deepEqual(summary(restored,day).accounts,summary(s,day).accounts);
  assert.equal(summary(restored,day).debt,summary(s,day).debt);
- assert.equal((await backup(restored)).payload.schemaVersion,2);
+ assert.equal((await backup(restored)).payload.schemaVersion,3);
 });

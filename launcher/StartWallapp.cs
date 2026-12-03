@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -8,16 +7,15 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyFileVersion(StartWallapp.Version + ".0")]
+[assembly: System.Reflection.AssemblyProduct("Wallapp")]
+
 // Windows' built-in .NET Framework runs this launcher without a separate install.
-class StartWallapp {
+partial class StartWallapp {
+    internal const string Version = "0.3.0";
+    const string Instance = "Wallapp-local-" + Version;
     static int Port = 48721;
     static string Origin { get { return "http://127.0.0.1:"+Port+"/"; } }
-    static readonly Dictionary<string,string> Files = new Dictionary<string,string> {
-        {"index.html","text/html; charset=utf-8"},{"style.css","text/css; charset=utf-8"},
-        {"ui.js","text/javascript; charset=utf-8"},{"model.js","text/javascript; charset=utf-8"},
-        {"loans.js","text/javascript; charset=utf-8"},{"management.js","text/javascript; charset=utf-8"},
-        {"store.js","text/javascript; charset=utf-8"},{"icon.svg","image/svg+xml"}
-    };
     static string root;
     static void Serve(object item) {
         using(var client=(TcpClient)item) try {
@@ -36,7 +34,7 @@ class StartWallapp {
                 if(!host||parts.Length!=3||parts[0]!="GET") return;
                 string path=parts[1]=="/"?"index.html":parts[1].TrimStart('/');
                 byte[] body;string type;string status="200 OK";
-                if(path=="wallapp-instance") { type="text/plain";body=Encoding.ASCII.GetBytes("Wallapp-local-0.2.0"); }
+                if(path=="wallapp-instance") { type="text/plain";body=Encoding.ASCII.GetBytes(Instance); }
                 else if(Files.TryGetValue(path,out type)&&File.Exists(Path.Combine(root,path))) body=File.ReadAllBytes(Path.Combine(root,path));
                 else {status="404 Not Found";type="text/plain";body=Encoding.ASCII.GetBytes("File not found.");}
                 string headers="HTTP/1.1 "+status+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'\r\nContent-Type: "+type+"\r\nContent-Length: "+body.Length+"\r\n\r\n";
@@ -58,7 +56,7 @@ class StartWallapp {
                 if(test) throw;
                 using(var web=new WebClient()) {
                     web.Proxy=null;
-                    try {if(web.DownloadString(Origin+"wallapp-instance")=="Wallapp-local-0.2.0"){if(!test)Process.Start(Origin);return;}}catch(WebException){}
+                    try {if(web.DownloadString(Origin+"wallapp-instance")==Instance){if(!test)Process.Start(Origin);return;}}catch(WebException){}
                 }
                 throw new IOException("Wallapp's local address is in use. Exit the previous Wallapp launcher from the Windows notification area, then double-click Start Wallapp again. If another application is using port 48721, close it and retry.");
             }
@@ -72,6 +70,11 @@ class StartWallapp {
                 tray.DoubleClick+=(s,e)=>Process.Start(Origin);
                 Process.Start(Origin);Application.Run();tray.Visible=false;server.Stop();
             }
-        }catch(Exception e){if(!test)MessageBox.Show(e.Message,"Wallapp",MessageBoxButtons.OK,MessageBoxIcon.Information);Environment.ExitCode=1;}
+        }catch(Exception e){
+            if(!test) MessageBox.Show(e.Message,"Wallapp",MessageBoxButtons.OK,MessageBoxIcon.Information);
+            else Console.Error.WriteLine(e.Message);
+            var socketError=e as SocketException;
+            Environment.ExitCode=test&&socketError!=null&&socketError.SocketErrorCode==SocketError.AddressAlreadyInUse?3:1;
+        }
     }
 }

@@ -1,4 +1,4 @@
-# Wallapp browser edition 0.2.0
+# Wallapp browser edition 0.3.0
 
 Wallapp runs on one Windows laptop and stores the ledger in your regular browser profile. Its interface, loan calculations and backups work offline. Source changes and packages are managed in this repository.
 
@@ -8,6 +8,20 @@ Wallapp runs on one Windows laptop and stores the ledger in your regular browser
 2. Download [Wallapp-Windows.zip](https://github.com/FABRAM27/WALLAPP/raw/refs/heads/main/downloads/Wallapp-Windows.zip). Choose **Extract All** in File Explorer. Keep the extracted **app** directory beside **Start Wallapp.exe**.
 3. Double-click **Start Wallapp.exe**. Use the same regular browser and profile as before at **http://127.0.0.1:48721/**. This unsigned Windows preview uses the built-in .NET Framework. No installer, terminal, account or paid service is required.
 4. For a fresh ledger, choose **Add first account**. Enter COP amounts with Colombian separators, for example **1.000.000,50**. Close and reopen the same way after each session.
+
+## Home and payment planning
+
+Use **Upcoming Payments → Upcoming timeframe** to change the payment list and subtotal. **Forecast settings** on the Real Balance card controls a separate date range and switches for expected income and future charges. Both start at 30 Days. A 30-day view beginning January 3 includes February 1. A one-month view includes February 3. Overdue expenses are shown separately and always enter Real Balance.
+
+**Safe to Spend today** starts with money you already hold, deducts overdue and next-30-day commitments, then deducts additional money you choose to protect. Open the card for an account-specific figure, budgets, earmarks, and purchase simulation. You can use an account warning to draft a funding transfer and confirm that transfer when it occurs.
+
+In **Obligations → Recurring Payments**, enter an interval in Days, Months, or Years and review the next charges. Open an occurrence to make a one-off change or skip a charge. Open the series to change future terms, pause, resume, end the schedule, or view the cash required for a calendar month.
+
+## Work, calendar, and reports
+
+Use **Occupations** to add income sources and optional profile information. Each occupation has its own work and payout terms. **Add Activity** records work by the date earned. Record or match a deposit to confirm receipt. You can open pending, partial, and posted activities from **Movements** and follow a payout to its actual deposit. Work and payout dates also appear in **Calendar**.
+
+Use **Reports** to compare spending periods, review earnings and direct costs, and save a month-end snapshot. From an expense's movement details, split the transaction by purpose or link a refund. Use **Verify balance** on an account to save a dated comparison and revisit the difference after a historical correction.
 
 ## Loans
 
@@ -27,6 +41,8 @@ Deletion previews identify affected movements, accounts and schedules. For a sha
 
 ## Backups and older ledgers
 
-Full JSON backups contain readable financial records, including recovery entries. Keep them outside the app folder and public source repository. CSV is for reporting. Use **Data & Settings → Restore backup** to preview and replace a ledger. Version 0.2 accepts the previous version's backup and writes version 2 backups. Existing loans retain their recorded installment amounts. Their original interest fields never trigger automatic repricing. Loan editing offers explicit conversion to calculated terms. Clearing the browser profile or site data can remove the local ledger.
+Full JSON backups contain readable financial records, including recovery entries. Keep them outside the app folder and public source repository. CSV exports posted transactions for reporting. Use **Data & Settings → Restore backup** to inspect a backup and its same-date financial totals before replacing a ledger. Version 0.3 restores versions 1 and 2 and writes version 3. Monthly bills keep their anchors and payments. Existing loans retain their recorded installment amounts. Loan editing offers explicit conversion to calculated terms. Clearing the browser profile or site data can remove the local ledger.
 
-The [baseline specification](docs/Wallapp_Functional_Specification.md) and [browser 0.2 changes](docs/Browser_0.2.md) describe product behavior. The dependency-free ledger tests run with `node --test tests/*.test.mjs` in a development environment. No development tools are needed to run the ZIP.
+The 0.3 behavior and verification record supplement the original specification and 0.2 release notes. [Browser 0.3](docs/Browser_0.3.md) · [Browser 0.2](docs/Browser_0.2.md) · [Baseline specification](docs/Wallapp_Functional_Specification.md)
+
+For development, run `node --test tests/*.test.mjs`. Build the ZIP with `python3 launcher/package.py` using the Windows .NET Framework compiler or Mono on Linux. The distributed ZIP needs only the Windows components and browser described above.
