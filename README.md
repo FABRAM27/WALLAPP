@@ -1,8 +1,17 @@
-# Wallapp browser edition 0.3.1
+# Wallapp · Personal finance
 
-Wallapp runs on one Windows laptop and stores the ledger in your regular browser profile. Its interface, loan calculations and backups work offline. Source changes and packages are managed in this repository.
+**[Open Wallapp on GitHub Pages](https://fabram27.github.io/WALLAPP/)** · [Deployment status](https://github.com/FABRAM27/WALLAPP/actions/workflows/pages.yml) · [Web operations and recovery](docs/Pages.md)
 
-## Start or update
+Use a current browser and bookmark the address above. Open it online once and wait for **Offline ready** at the bottom of the sidebar (on mobile, open **Menu**). The app can then reopen offline in the same profile. You can also use your browser’s **Install app** or **Add to Home Screen** option where available.
+
+- **First use** · Choose **Add first account**. Enter COP amounts with Colombian separators, for example **1.000.000,50**.
+- **Moving from Windows or another device** · The web address starts with a separate ledger. In the old app, use **Data & Settings → Export full backup**. Keep the JSON private. At the new address, use **Data & Settings → Restore backup**, inspect the totals and confirm replacement. Export any existing destination ledger first. Restore replaces it, with no merge or automatic sync.
+- **Updates** · Open the version at the bottom of the sidebar for the build, UTC date and update check. When **Update ready** appears, finish your work, close every Wallapp tab and installed window, then reopen your bookmark.
+- **Privacy** · Financial information stays in this browser profile. Anyone able to use that profile or publish scripts on the same GitHub Pages origin could access it. Protect the profile, keep regular backups outside this public repository and never clear site data as a troubleshooting step.
+
+## Optional Windows package 0.3.1
+
+The separate Windows preview uses its own local address. The web release does not rebuild or replace the ZIP.
 
 1. **Existing users:** export a full backup in **Data & Settings**, close all Wallapp tabs, and choose **Exit Wallapp launcher** from its Windows notification-area icon.
 2. Download [Wallapp-Windows.zip](https://github.com/FABRAM27/WALLAPP/raw/refs/heads/main/downloads/Wallapp-Windows.zip). Choose **Extract All** in File Explorer. Keep the extracted **app** directory beside **Start Wallapp.exe**.
