@@ -1160,7 +1160,7 @@ async function init(){
  window.addEventListener('focus',()=>refresh().catch(e=>toast(e.message)));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(e=>toast(e.message));});
  setInterval(()=>{if(today(s.zone)!==day)refresh().catch(e=>toast(e.message));},1000);
- }catch(e){$('main').innerHTML=panel('Local ledger could not open','',note(esc(e.message))+'<p>Use a regular Edge or Chrome profile and the supplied Start Wallapp launcher. Check available storage and reopen.</p>');}
+ }catch(e){$('main').innerHTML=panel('Local ledger could not open','',note(esc(e.message))+'<p>Use your usual browser profile and Wallapp address. Allow site storage, check free space and reopen. Do not clear site data.</p>');}
 }
 init();
 

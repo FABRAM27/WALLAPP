@@ -1,0 +1,7 @@
+#release { margin-top: 12px; font-size: .82rem; font-weight: 400; color: #475569; }
+#release summary { cursor: pointer; color: #1d4ed8; font-weight: 600; padding: 6px 0; }
+#release summary:focus-visible { outline: 3px solid #1d4ed8; }
+#release-version { display: block; overflow-wrap: anywhere; margin: 4px 0; }
+#release button { font-size: inherit; padding: 4px 0; text-align: left; }
+#release-status { margin-top: 4px; font-weight: 600; }
+#release-notice { padding: 12px 18px; color: #183469; background: #e1ecff; font-size: .92rem; }

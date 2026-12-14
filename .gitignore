@@ -1,0 +1,34 @@
+# Wallapp exports, local test profiles and personal records
+*.wallapp.json
+*.json
+!tests/package.json
+!tests/package-lock.json
+*.csv
+*.sqlite*
+*.db
+*.bak
+*.sql
+*.zip
+*.xlsx
+*.ofx
+*.qif
+*.har
+*.pfx
+backups/
+private/
+profiles/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.log
+
+# Development and generated output
+node_modules/
+__pycache__/
+*.pyc
+_site/
+dist/
+test-results/
+playwright-report/

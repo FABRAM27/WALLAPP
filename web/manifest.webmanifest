@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Wallapp · Personal finance",
+  "short_name": "Wallapp",
+  "lang": "en",
+  "description": "A private, offline personal finance ledger in Colombian pesos.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#2549d8",
+  "background_color": "#f4f7fb",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}
